@@ -1,65 +1,74 @@
-# laboratorio 3 - italo molina
-# pod que usa jenkins como agente
-apiVersion: v1
-kind: Pod
-spec:
-  containers:
-    # node: install, test y build
-    - name: node
-      image: node:24-alpine
-      command:
-        - cat
-      tty: true
-      resources:
-        requests:
-          cpu: 250m
-          memory: 512Mi
-        limits:
-          cpu: 2000m
-          memory: 2Gi
-    # buildkit: construir y subir la imagen
-    - name: buildkit
-      image: moby/buildkit:rootless
-      command:
-        - cat
-      tty: true
-      resources:
-        requests:
-          cpu: 500m
-          memory: 512Mi
-        limits:
-          cpu: 2000m
-          memory: 2Gi
-      volumeMounts:
-        - name: regcred-dh
-          mountPath: /docker-config/dockerhub
-          readOnly: true
-        - name: regcred-gh
-          mountPath: /docker-config/github
-          readOnly: true
-    # kubectl: deploy
-    - name: kubectl
-      image: alpine/k8s:1.36.1
-      command:
-        - cat
-      tty: true
-      resources:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          cpu: 500m
-          memory: 512Mi
-  volumes:
-    - name: regcred-dh
-      secret:
-        secretName: regcred-dh-italo
-        items:
-          - key: .dockerconfigjson
-            path: config.json
-    - name: regcred-gh
-      secret:
-        secretName: regcred-gh-italo
-        items:
-          - key: .dockerconfigjson
-            path: config.json
+// laboratorio 3 - italo molina
+pipeline {
+    agent {
+        kubernetes {
+            yamlFile 'agent.yaml'
+            defaultContainer 'node'
+        }
+    }
+
+    environment {
+        APP_VERSION    = '3.0.0'
+        IMAGE_TAG      = 'italo-molina'
+        DH_IMAGE       = 'docker.io/almightyshinobi/tarea-final'
+        GH_IMAGE       = 'ghcr.io/almightyshinobi/tarea-final'
+        K8S_NAMESPACE  = 'ns-italo-molina'
+        K8S_DEPLOYMENT = 'app-italo-molina'
+    }
+
+    stages {
+        stage('install') {
+            steps {
+                sh 'corepack enable'
+                sh 'node --version'
+                sh 'pnpm --version'
+                sh 'pnpm install --frozen-lockfile'
+            }
+        }
+        stage('test') {
+            steps {
+                sh 'pnpm test'
+                sh 'pnpm run test:e2e'
+            }
+        }
+        stage('build') {
+            steps {
+                sh 'pnpm run build'
+                container('buildkit') {
+                    sh 'buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --output type=image,name=tarea-final:${IMAGE_TAG},push=false'
+                }
+            }
+        }
+        stage('push') {
+            steps {
+                container('buildkit') {
+                    sh '''
+                        export DOCKER_CONFIG=/docker-config/dockerhub
+                        for TAG in ${IMAGE_TAG} ${APP_VERSION}; do
+                          buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --output type=image,name=${DH_IMAGE}:${TAG},push=true
+                        done
+                    '''
+                    sh '''
+                        export DOCKER_CONFIG=/docker-config/github
+                        for TAG in ${IMAGE_TAG} ${APP_VERSION}; do
+                          buildctl-daemonless.sh build --frontend dockerfile.v0 --local context=. --local dockerfile=. --output type=image,name=${GH_IMAGE}:${TAG},push=true
+                        done
+                    '''
+                }
+            }
+        }
+        stage('deploy') {
+            steps {
+                container('kubectl') {
+                    withKubeConfig([credentialsId: 'kubeconfig-italo']) {
+                        sh '''
+                            kubectl apply -f entrega.yaml
+                            kubectl -n ${K8S_NAMESPACE} rollout restart deployment/${K8S_DEPLOYMENT}
+                            kubectl -n ${K8S_NAMESPACE} rollout status deployment/${K8S_DEPLOYMENT} --timeout=180s
+                        '''
+                    }
+                }
+            }
+        }
+    }
+}
