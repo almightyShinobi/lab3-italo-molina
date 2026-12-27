@@ -1,0 +1,65 @@
+# laboratorio 3 - italo molina
+# pod que usa jenkins como agente
+apiVersion: v1
+kind: Pod
+spec:
+  containers:
+    # node: install, test y build
+    - name: node
+      image: node:24-alpine
+      command:
+        - cat
+      tty: true
+      resources:
+        requests:
+          cpu: 250m
+          memory: 512Mi
+        limits:
+          cpu: 2000m
+          memory: 2Gi
+    # buildkit: construir y subir la imagen
+    - name: buildkit
+      image: moby/buildkit:rootless
+      command:
+        - cat
+      tty: true
+      resources:
+        requests:
+          cpu: 500m
+          memory: 512Mi
+        limits:
+          cpu: 2000m
+          memory: 2Gi
+      volumeMounts:
+        - name: regcred-dh
+          mountPath: /docker-config/dockerhub
+          readOnly: true
+        - name: regcred-gh
+          mountPath: /docker-config/github
+          readOnly: true
+    # kubectl: deploy
+    - name: kubectl
+      image: alpine/k8s:1.36.1
+      command:
+        - cat
+      tty: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+  volumes:
+    - name: regcred-dh
+      secret:
+        secretName: regcred-dh-italo
+        items:
+          - key: .dockerconfigjson
+            path: config.json
+    - name: regcred-gh
+      secret:
+        secretName: regcred-gh-italo
+        items:
+          - key: .dockerconfigjson
+            path: config.json

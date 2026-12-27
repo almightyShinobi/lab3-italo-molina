@@ -1,0 +1,97 @@
+# laboratorio 3 - italo molina
+
+# namespace
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ns-italo-molina
+---
+# configmap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: config-italo-molina
+  namespace: ns-italo-molina
+data:
+  AMBIENTE: desarrollo-italo
+---
+# secret (valor de prueba)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: secret-italo-molina
+  namespace: ns-italo-molina
+type: Opaque
+stringData:
+  API_KEY: clave-demo-italo-2026
+---
+# deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-italo-molina
+  namespace: ns-italo-molina
+  labels:
+    app: app-italo-molina
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: app-italo-molina
+  template:
+    metadata:
+      labels:
+        app: app-italo-molina
+    spec:
+      containers:
+        - name: app-italo-molina
+          image: docker.io/almightyshinobi/tarea-final:italo-molina
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: AMBIENTE
+              valueFrom:
+                configMapKeyRef:
+                  name: config-italo-molina
+                  key: AMBIENTE
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: secret-italo-molina
+                  key: API_KEY
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+---
+# service
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-italo-molina
+  namespace: ns-italo-molina
+spec:
+  type: ClusterIP
+  selector:
+    app: app-italo-molina
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -1,0 +1,14 @@
+node_modules
+dist
+coverage
+test
+.git
+.env*
+*.log
+Dockerfile
+.dockerignore
+README.md
+Jenkinsfile*
+agent.yaml
+entrega.yaml
+evidencias
